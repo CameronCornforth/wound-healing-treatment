@@ -1,0 +1,111 @@
+---
+title: "treatment_heatmaps"
+format: html
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(ggplot2)
+library(colorspace)
+library(patchwork)
+library(RColorBrewer)
+library(paletteer)
+library(latex2exp)
+
+treat <- read.csv("treatment_combinations.csv")
+  
+plasma_palette <- paletteer_c("grDevices::Plasma", n = 6)
+
+view(plasma_palette)
+
+facet_labels <- c("1" = "Duration = 1 day",
+                  "2" = "Duration = 2 days",
+                  "3" = "Duration = 3 days",
+                  "4" = "Duration = 4 days")
+
+p1 <- treat|>
+  filter(duration == c(1, 2, 3, 4))|>
+  ggplot() +
+  geom_tile(mapping = aes(x = strength, y = tstart, fill = (relative_improvement * 100))) +
+  scale_fill_viridis_c(option = "plasma") + 
+  facet_wrap(~duration, labeller = as_labeller(facet_labels)) +
+  scale_x_continuous(expand = c(0, 0)) +
+  scale_y_continuous(breaks = seq(min(treat$tstart),
+                                  max(treat$tstart), by = 1.5),
+                     expand = c(0, 0)) +
+  labs(x = "Treatment strength",
+       y = "Treatment start time (days)",
+       fill = "Healing\nImprovement (%)") +
+  theme_bw(base_size = 28) + 
+  theme(legend.key.size = unit(1.65, "cm"))
+
+p1
+  
+ggsave("treatmap.png", plot = p1, width = 14, height = 9)
+
+# work on using an array of colors so it is easier to see outliers/progression of relative improvement
+
+```
+
+```{r}
+# pareto chart
+
+treat|>
+  filter(strength == 1)|>
+  ggplot() +
+  geom_line(mapping = aes(x = tstart, y = relative_improvement, color = 'blue')) +
+  geom_line(mapping = aes(x = tstart, y = cleaning_delay_time, color = 'red'))
+  
+```
+
+```{r}
+library(plotly)
+
+strength_1 <- treat|>
+  filter(strength == 1)
+
+plot_ly(data = strength_1, 
+        x = ~tstart,
+        y = ~duration,
+        z = ~relative_improvement, 
+        color = ~relative_improvement,
+        type = "scatter3d",
+        text = ~paste0(
+    "<b>Time Start:</b> ", tstart, " days<br>",
+    "<b>Duration:</b> ", duration, " days<br>",
+    "<b>Relative Improvement:</b> ", round((relative_improvement * 100), 4), "%<br>",
+    "<b>Cleaning Delay:</b> ", round(cleaning_delay_time, 4), " days"),
+hoverinfo = "text")
+```
+
+```{r}
+p2 <- treat|>
+  filter(strength == 1, duration == 4)|>
+  ggplot() +
+  geom_line(mapping = aes(x = tstart, y = cleaning_delay_time, color = "Debris clearance delay"), linewidth = 1.25) + 
+  geom_line(mapping = aes(x = tstart, y = heal_gain_time, color = "Healing time reduction"), linewidth = 1.25) +
+  scale_color_manual(values = c("Debris clearance delay" = "#91008DFF", "Healing time reduction" = "#EDA200FF")) +
+  labs(y = TeX(r'($\Delta t$ from untreated trajectories (days))'),
+       x = "Treatment start time (days)",
+       color = "Healing Variable") +
+  scale_x_continuous(breaks = seq(min(treat$tstart), max(treat$tstart)), expand = c(0, 0)) +
+  theme_bw(base_size = 28) +
+  theme(legend.position = "inside", legend.position.inside = c(0.6, 0.6),
+        legend.background = element_rect(colour = "black",
+                                         linewidth = 0.5,
+                                         fill = "white",
+                                         linetype = "solid"))
+
+ggsave("untreated_change.png", plot = p2, width = 14, height = 9)
+```
+
+```{r}
+treat|>
+  filter(strength == 1, duration == 4)|>
+  ggplot() +
+  geom_line(mapping = aes(x = tstart, y = debris_15_time)) + 
+  geom_line(mapping = aes(x = tstart, y = tissue_95_time)) + 
+  lims(x = c(0, 12), y = c(3, 11))
+```
+
